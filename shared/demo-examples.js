@@ -30,3 +30,9 @@ export const examples = [
     urgency: 'medium',
   },
 ];
+
+export const examplesEn = [
+  { ...examples[0], title: 'I can’t get into the CRM', description: 'It says my account is locked and I can’t work. It has been like this since this morning.', requesterName: 'Demo User', requesterArea: 'Sales' },
+  { ...examples[1], title: 'No internet on my computer', description: 'My computer has had no internet connection since this morning.', requesterName: 'Demo User', requesterArea: 'Administration' },
+  { ...examples[2], label: 'Printer', title: 'Printer is not responding', description: 'The administration printer does nothing when I send documents to it.', requesterName: 'Demo User', requesterArea: 'Administration' },
+];

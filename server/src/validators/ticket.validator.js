@@ -36,6 +36,7 @@ export const publicTicketSchema = createTicketSchema.omit({ analysis: true }).ex
 });
 
 export const analyzeTicketSchema = z.object({
+  language: z.enum(['es', 'en']).optional(),
   title: z.string().trim().min(5).max(160),
   description: z.string().trim().min(20).max(8000),
   requesterName: z.string().trim().min(2).max(120).optional(),

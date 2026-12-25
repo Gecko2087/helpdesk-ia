@@ -1,6 +1,6 @@
 # HelpDesk IA
 
-Demo de mesa de ayuda con React, Express, Prisma y análisis asistido. Cada visitante recibe un espacio aislado de una hora con tres tickets ficticios y tres categorías. Puede probar un análisis, guardar tickets y ver los cambios en el tablero.
+Demo de mesa de ayuda con React, Express, Prisma y análisis asistido. Cada visitante recibe un espacio aislado de una hora con tickets y categorías ficticios. Puede probar un análisis, guardar tickets y ver los cambios en el tablero.
 
 **Estado:** el código y las pruebas se trabajan localmente. La antigua URL de Railway (`helpdesk-ia-production.up.railway.app`) responde 404 y no es un despliegue disponible. El [laboratorio público del portfolio](https://gecko2087.github.io/portfolio/lab.html?project=helpdesk) es una demostración independiente; no usa esta API ni esta base de datos. El despliegue de esta aplicación en Vercel y PostgreSQL está pendiente de verificación.
 

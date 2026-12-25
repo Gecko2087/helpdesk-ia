@@ -1,5 +1,6 @@
 import { analyzeTicket } from '../server/src/services/ai.service.js';
-import { examples } from '../shared/demo-examples.js';
+import { examples, examplesEn } from '../shared/demo-examples.js';
+import { seedCategories, seedTickets } from './seed.mjs';
 import { calculatePriority } from '../server/src/utils/calculatePriority.js';
 import { categorySchema } from '../server/src/validators/category.validator.js';
 import { publicTicketSchema, analyzeTicketSchema, addTicketNoteSchema, updateTicketStatusSchema, reviewPrioritySchema } from '../server/src/validators/ticket.validator.js';
@@ -18,7 +19,7 @@ const inputSignature = ticket => JSON.stringify(analysisFields.map(field => tick
 
 async function recordAnalysis(db, env, owner, input, model) {
   const signature = inputSignature(input);
-  const example = examples.find(item => inputSignature(item) === signature &&
+  const example = [...examples, ...examplesEn].find(item => inputSignature(item) === signature &&
     item.impact === input.impact && item.urgency === input.urgency);
   const analyzedAt = timestamp();
   let provider = 'demo';
@@ -26,7 +27,7 @@ async function recordAnalysis(db, env, owner, input, model) {
     const quota = await one(db, 'INSERT INTO DemoBudget(id,analyses) VALUES (?,1) ON CONFLICT(id) DO UPDATE SET analyses=analyses+1 WHERE analyses<20 RETURNING analyses', analyzedAt.slice(0, 10));
     if (quota) provider = 'gemini';
   }
-  const result = await analyzeTicket(provider === 'gemini' ? example : input, { provider, model, apiKey: env.GEMINI_API_KEY || '' });
+  const result = await analyzeTicket(provider === 'gemini' ? { ...example, language: input.language } : input, { provider, model, apiKey: env.GEMINI_API_KEY || '' });
   const data = { ...result, analyzedAt, model: result.provider === 'gemini' ? model : null };
   const analysisId = random();
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
@@ -39,24 +40,22 @@ async function startSession(db, existing) {
   if (existing) return sessionResponse(existing.expiresAt);
   const now = timestamp();
   const date = now.slice(0, 10);
-  const quota = await one(db, 'INSERT INTO DemoBudget(id,sessions) VALUES (?,1) ON CONFLICT(id) DO UPDATE SET sessions=sessions+1 WHERE sessions<100 RETURNING sessions', date);
+  const quota = await one(db, 'INSERT INTO DemoBudget(id,sessions) VALUES (?,1) ON CONFLICT(id) DO UPDATE SET sessions=sessions+1 WHERE sessions<400 RETURNING sessions', date);
   if (!quota) return error('La demo alcanzó su cupo diario.', 429);
   const token = random();
   const id = await digest(token);
   const expiry = new Date(Date.now() + 3600000).toISOString();
-  const examples = [
-    ['Accesos y usuarios', 'Acceso bloqueado al CRM de prueba', 'open', '#C99700'],
-    ['Red e Internet', 'Conexión WiFi intermitente en oficina ficticia', 'in_progress', '#00A7A7'],
-    ['Impresoras', 'Impresora de prueba no responde', 'resolved', '#E56B2F'],
-  ];
   const batch = [db.prepare('INSERT INTO Sandbox(id,expiresAt) VALUES (?,?)').bind(id, expiry)];
-  for (const [category, title, status, color] of examples) {
+  for (const [name, color, area, description] of seedCategories) {
+    batch.push(db.prepare('INSERT INTO Category(sandboxId,name,description,color,responsibleArea,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)').bind(id, name, description, color, area, now, now));
+  }
+  for (const seed of seedTickets) {
     const code = 'HD-' + random().slice(0, 32).toUpperCase();
+    const createdAt = new Date(Date.now() - seed.minutesAgo * 60000).toISOString();
     batch.push(
-      db.prepare('INSERT INTO Category(sandboxId,name,description,color,responsibleArea,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)').bind(id, category, 'Categoría de prueba.', color, 'Mesa de ayuda', now, now),
       db.prepare(`INSERT INTO Ticket(sandboxId,code,title,description,requesterName,requesterArea,sourceChannel,status,priority,impact,urgency,categoryId,createdAt,updatedAt)
-        SELECT ?,?,?,?,'Persona de prueba','Administración','email',?,'medium','medium','medium',id,?,? FROM Category WHERE sandboxId=? AND name=?`).bind(id, code, title, title + '. Ejemplo para explorar el flujo de soporte.', status, now, now, id, category),
-      db.prepare("INSERT INTO TicketEvent(ticketId,type,description,createdAt) SELECT id,'created','Ticket ficticio inicial.',? FROM Ticket WHERE code=?").bind(now, code),
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,id,?,? FROM Category WHERE sandboxId=? AND name=?`).bind(id, code, seed.title, seed.description, seed.requester, seed.area, seed.channel, seed.status, calculatePriority(seed.impact, seed.urgency), seed.impact, seed.urgency, createdAt, createdAt, id, seed.category),
+      db.prepare("INSERT INTO TicketEvent(ticketId,type,description,createdAt) SELECT id,'created','Ticket ficticio inicial.',? FROM Ticket WHERE code=?").bind(createdAt, code),
       db.prepare("INSERT INTO SuggestedStep(ticketId,\"order\",text) SELECT id,1,'Verificar el incidente de prueba.' FROM Ticket WHERE code=?").bind(code),
     );
   }
@@ -151,7 +150,7 @@ async function createTicket(db, owner, input) {
     const record = await one(db, 'SELECT proposal,inputHash FROM TicketAnalysis WHERE id=? AND sandboxId=? AND expiresAt>?',
       analysisId, owner, timestamp());
     if (!record || record.inputHash !== await digest(inputSignature(input))) {
-      return error('El análisis venció o no coincide con el ticket. Volvé a analizarlo.', 409);
+      return error('El análisis venció o no coincide con el ticket. Vuelve a pedirlo.', 409);
     }
     analysis = JSON.parse(record.proposal);
   }
@@ -286,7 +285,7 @@ export default {
       const owner = token ? await digest(token) : null;
       const session = owner && await one(env.DB, 'SELECT expiresAt FROM Sandbox WHERE id=? AND expiresAt>?', owner, timestamp());
       if (path === '/api/demo/session' && request.method === 'POST') return await startSession(env.DB, session);
-      if (!session) return error('Iniciá tu espacio de prueba para continuar.', 401);
+      if (!session) return error('Abre tu espacio de prueba para continuar.', 401);
       const analysis = request.method === 'POST' && ['/api/tickets/analyze','/api/ai/analyze'].includes(path);
       const slot = await one(env.DB, `UPDATE Sandbox SET requests=requests+1, mutations=mutations+?, analyses=analyses+?
         WHERE id=? AND expiresAt>? AND requests<250 AND mutations+?<=80 AND analyses+?<=10 RETURNING id`,

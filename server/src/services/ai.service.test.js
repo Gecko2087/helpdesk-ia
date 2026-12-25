@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { calculatePriority } from "../utils/calculatePriority.js";
 import { analyzeTicket, buildGeminiPrompt, normalizeAiAnalysis, parseGeminiJson } from "./ai.service.js";
 
 describe("normalizeAiAnalysis", () => {
@@ -156,7 +157,7 @@ describe("Gemini analysis service", () => {
     });
 
     expect(analysis.provider).toBe("demo");
-    expect(analysis.warning).toContain("modelo configurado no esta disponible");
+    expect(analysis.warning).toContain("modelo configurado no está disponible");
   });
 
   it("does not attribute incomplete JSON to Gemini", async () => {
@@ -169,5 +170,60 @@ describe("Gemini analysis service", () => {
 
     expect(analysis.provider).toBe("demo");
     expect(analysis.category).toBe("Red e Internet");
+  });
+});
+
+describe("local rules", () => {
+  it.each([
+    ["El crédito no aparece en la factura", "Otro"],
+    ["Quiero otra opción de menú", "Otro"],
+    ["No tengo conexión a la red", "Red e Internet"],
+    ["Recibí un correo de phishing", "Seguridad"],
+    ["Olvidé mi contraseña", "Accesos y usuarios"],
+    ["La PC está lenta", "Hardware"]
+  ])("%s → %s", async (title, category) => {
+    const result = await analyzeTicket({ title, description: "" }, { provider: "demo" });
+    expect(result.category).toBe(category);
+  });
+
+  it("returns the words that led to the suggestion as they were written", async () => {
+    const result = await analyzeTicket({ title: "Usuario BLOQUEADO", description: "Sin conexión, no puedo trabajar." }, { provider: "demo" });
+    expect(result.evidence).toEqual([
+      { text: "conexión", supports: "category" },
+      { text: "BLOQUEADO", supports: "priority" },
+      { text: "no puedo trabajar", supports: "priority" }
+    ]);
+  });
+
+  it("returns no evidence when no rule matched", async () => {
+    const result = await analyzeTicket({ title: "Consulta general", description: "Quiero hacer una pregunta." }, { provider: "demo" });
+    expect(result.evidence).toEqual([]);
+  });
+
+  it.each([
+    ["Servidor caído", "low", "low", "critical"],
+    ["Usuario bloqueado", "low", "low", "high"],
+    ["Usuario bloqueado", "high", "low", "high"],
+    ["Usuario bloqueado", "high", "high", "critical"]
+  ])("%s with %s/%s suggests an impact and urgency that add up to %s", async (title, impact, urgency, priority) => {
+    const result = await analyzeTicket({ title, description: "", impact, urgency }, { provider: "demo" });
+    expect(result.priority).toBe(priority);
+    expect(calculatePriority(result.impact, result.urgency)).toBe(priority);
+  });
+
+  it("discards model evidence that is not in the ticket", async () => {
+    const result = await analyzeTicket({ title: "No tengo internet", description: "Desde esta mañana." }, {
+      provider: "gemini", apiKey: "test-key",
+      generateContent: async () => ({ text: JSON.stringify({
+        category: "Red e Internet", impact: "high", urgency: "medium", summary: "Sin conexión",
+        evidence: ["Desde esta mañana", "Se quemó el router"]
+      }) })
+    });
+    expect(result.evidence).toEqual([{ text: "Desde esta mañana", supports: "model" }]);
+  });
+
+  it("detects accented urgency words", async () => {
+    const result = await analyzeTicket({ title: "Servidor caído", description: "" }, { provider: "demo" });
+    expect(result.priority).toBe("critical");
   });
 });
