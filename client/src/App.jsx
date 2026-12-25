@@ -3,6 +3,7 @@ import { setLang, t, useLang } from "./i18n.js";
 import { requestJson } from "./lib.js";
 import { NewTicket } from "./NewTicket.jsx";
 import { Categories, HowItWorks, Summary } from "./Pages.jsx";
+import { reducedMotion } from "./motion.js";
 import { Board } from "./Rail.jsx";
 import { TicketCounter } from "./TicketCounter.jsx";
 
@@ -18,6 +19,8 @@ export function App() {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const [printedId, setPrintedId] = useState(null);
+  // "loading" keeps the shutter down, "open" rolls it up over the first board, "done" removes it.
+  const [shutter, setShutter] = useState(() => reducedMotion() ? "done" : "loading");
   const trigger = useRef(null);
   const main = useRef(null);
   const visited = useRef(false);
@@ -64,6 +67,16 @@ export function App() {
     }
     visited.current = true;
   }, [view, data !== null]);
+
+  useEffect(() => {
+    if (shutter === "loading" && (data || failed)) {
+      const timer = setTimeout(() => setShutter("open"), Math.max(0, 900 - performance.now()));
+      return () => clearTimeout(timer);
+    }
+    if (shutter !== "open") return undefined;
+    const timer = setTimeout(() => setShutter("done"), 3600);
+    return () => clearTimeout(timer);
+  }, [shutter, data !== null, failed]);
 
   const close = useCallback(() => {
     setSelectedId(null);
@@ -118,10 +131,11 @@ export function App() {
     setView("tickets");
   }
 
-  if (!data) return <Opening failed={failed} onRetry={load} />;
+  if (!data) return <><Rough /><Shutter state={shutter} /><Opening failed={failed} onRetry={load} /></>;
 
   return (
     <>
+      <Shutter state={shutter} />
       <a className="skip" href="#main">{t("Ir al contenido")}</a>
       <header className="top">
         <p className="brand">HelpDesk</p>
@@ -147,7 +161,7 @@ export function App() {
           <button type="button" className="button button-quiet" onClick={load}>{t("Volver a cargar")}</button>
         </div>
       ) : null}
-      <main id="main" ref={main}>
+      <main id="main" ref={main} className={shutter === "done" ? undefined : "is-arriving"}>
         {view === "tickets" ? (
           <Board tickets={visible} total={tickets.length} query={query} onQueryChange={setQuery} selectedId={selectedId} printedId={printedId} onOpen={open} onNew={() => go("new")}>
             {selectedId !== null
@@ -161,10 +175,23 @@ export function App() {
         {view === "how" ? <HowItWorks aiStatus={data.aiStatus} /> : null}
       </main>
       <footer>{t("Demo con datos ficticios. Tu espacio es privado y se borra en una hora.")}</footer>
-      <svg width="0" height="0" aria-hidden="true" focusable="false" style={{ position: "absolute" }}>
-        <filter id="rough" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="grain" /><feDisplacementMap in="SourceGraphic" in2="grain" scale="2.2" result="edge" /><feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -7 4.6" result="holes" /><feComposite in="edge" in2="holes" operator="in" /></filter>
-      </svg>
+      <Rough />
     </>
+  );
+}
+
+const Rough = () => (
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style={{ position: "absolute" }}>
+    <filter id="rough" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="grain" /><feDisplacementMap in="SourceGraphic" in2="grain" scale="2.2" result="edge" /><feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -7 4.6" result="holes" /><feComposite in="edge" in2="holes" operator="in" /></filter>
+  </svg>
+);
+
+function Shutter({ state }) {
+  if (state === "done") return null;
+  return (
+    <div className={`shutter is-${state}`} aria-hidden="true">
+      <div className="shutter-curtain"><strong>HelpDesk</strong><p>{t("Abriendo tu espacio de prueba…")}</p></div>
+    </div>
   );
 }
 

@@ -13,7 +13,7 @@ test('todo texto que pasa por t() tiene versión en inglés', () => {
   const missing = [];
   for (const name of readdirSync(new URL('.', import.meta.url)).filter(file => /\.jsx?$/.test(file) && file !== 'i18n.js')) {
     for (const [, call] of read('./' + name).matchAll(/\bt\(((?:[^()"]|"[^"]*")*)/g)) {
-      for (const [, text] of call.replace(/, \{.*$/, '').matchAll(/"([^"]+)"/g)) if (!keys.has(text) && !/^(en|es|accepted)$/.test(text)) missing.push(`${name}: ${text}`);
+      for (const [, text] of call.replace(/, \{.*$/, '').matchAll(/"([^"]+)"/g)) if (!keys.has(text) && !/^(en|es|accepted|workers-ai)$/.test(text)) missing.push(`${name}: ${text}`);
     }
   }
   assert.deepEqual(missing, []);

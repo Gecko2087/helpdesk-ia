@@ -1,5 +1,5 @@
-import { analyzeTicket } from '../server/src/services/ai.service.js';
-import { examples, examplesEn } from '../shared/demo-examples.js';
+import { analyzeTicketDemo, normalizeAiAnalysis } from '../server/src/services/ai.service.js';
+import { MODEL, MODEL_NAME, buildRequest, readAnswer } from '../shared/triage-model.js';
 import { seedCategories, seedTickets } from './seed.mjs';
 import { calculatePriority } from '../server/src/utils/calculatePriority.js';
 import { categorySchema } from '../server/src/validators/category.validator.js';
@@ -14,21 +14,37 @@ const all = async (db, sql, ...values) => (await db.prepare(sql).bind(...values)
 const digest = async token => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))), byte => byte.toString(16).padStart(2, '0')).join('');
 const random = () => crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '');
 const timestamp = () => new Date().toISOString();
+// One analysis spends about 11 neurons, and the free allowance is 10,000 a day for the whole account.
+const DAILY_ANALYSES = 200;
+const MODEL_TIMEOUT = 25000;
 const analysisFields = ['title', 'description', 'requesterName', 'requesterArea', 'sourceChannel'];
 const inputSignature = ticket => JSON.stringify(analysisFields.map(field => ticket[field] ?? ''));
 
-async function recordAnalysis(db, env, owner, input, model) {
-  const signature = inputSignature(input);
-  const example = [...examples, ...examplesEn].find(item => inputSignature(item) === signature &&
-    item.impact === input.impact && item.urgency === input.urgency);
-  const analyzedAt = timestamp();
-  let provider = 'demo';
-  if (example && env.GEMINI_API_KEY) {
-    const quota = await one(db, 'INSERT INTO DemoBudget(id,analyses) VALUES (?,1) ON CONFLICT(id) DO UPDATE SET analyses=analyses+1 WHERE analyses<20 RETURNING analyses', analyzedAt.slice(0, 10));
-    if (quota) provider = 'gemini';
+async function askModel(ai, input) {
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), MODEL_TIMEOUT); });
+  try {
+    const answer = readAnswer(await Promise.race([ai.run(MODEL, buildRequest(input)), timeout]));
+    const priority = calculatePriority(answer.impact, answer.urgency);
+    return { ...normalizeAiAnalysis({ ...answer, priority, provider: 'workers-ai' }, input), model: MODEL_NAME };
+  } finally { clearTimeout(timer); }
+}
+
+// The rules answer whenever the model can't, and the note on the ticket says so.
+async function analyze(db, env, input) {
+  if (!env.AI) return analyzeTicketDemo(input);
+  const quota = await one(db, 'INSERT INTO DemoBudget(id,analyses) VALUES (?,1) ON CONFLICT(id) DO UPDATE SET analyses=analyses+1 WHERE analyses<? RETURNING analyses', timestamp().slice(0, 10), DAILY_ANALYSES);
+  if (!quota) return { ...analyzeTicketDemo(input), warning: 'La IA ya usó su cupo gratuito de hoy. Respondieron las reglas.' };
+  try { return await askModel(env.AI, input); }
+  catch (failure) {
+    console.error('triage model failed:', failure?.message);
+    return { ...analyzeTicketDemo(input), warning: 'La IA no respondió a tiempo o respondió mal. Respondieron las reglas.' };
   }
-  const result = await analyzeTicket(provider === 'gemini' ? { ...example, language: input.language } : input, { provider, model, apiKey: env.GEMINI_API_KEY || '' });
-  const data = { ...result, analyzedAt, model: result.provider === 'gemini' ? model : null };
+}
+
+async function recordAnalysis(db, env, owner, input) {
+  const signature = inputSignature(input);
+  const data = { model: null, ...await analyze(db, env, input), analyzedAt: timestamp() };
   const analysisId = random();
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
   await db.prepare('INSERT INTO TicketAnalysis(id,sandboxId,inputHash,proposal,expiresAt) VALUES (?,?,?,?,?)')
@@ -167,7 +183,7 @@ async function createTicket(db, owner, input) {
   const uninitialized = "code=? AND sandboxId=? AND NOT EXISTS (SELECT 1 FROM TicketEvent WHERE ticketId=Ticket.id AND type='created')";
   const [inserted] = await db.batch([
     db.prepare(`INSERT INTO Ticket(sandboxId,code,title,description,requesterName,requesterArea,sourceChannel,priority,impact,urgency,categoryId,aiStatus,aiProvider,aiConfidence,summary,possibleCause,responsibleArea,suggestedReply,createdAt,updatedAt,analysisId)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(code) DO NOTHING`).bind(owner, code, input.title, input.description, input.requesterName, input.requesterArea, input.sourceChannel, priority, impact, urgency, categoryId, analysis ? (analysis.provider === 'gemini' ? 'analyzed' : 'demo') : 'not_analyzed', analysis?.provider ?? null, analysis?.confidence ?? null, analysis?.summary ?? null, analysis?.possibleCause ?? null, analysis?.responsibleArea ?? null, analysis?.suggestedReply ?? null, now, now, analysisId ?? null),
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(code) DO NOTHING`).bind(owner, code, input.title, input.description, input.requesterName, input.requesterArea, input.sourceChannel, priority, impact, urgency, categoryId, analysis ? (analysis.provider === 'demo' ? 'demo' : 'analyzed') : 'not_analyzed', analysis?.provider ?? null, analysis?.confidence ?? null, analysis?.summary ?? null, analysis?.possibleCause ?? null, analysis?.responsibleArea ?? null, analysis?.suggestedReply ?? null, now, now, analysisId ?? null),
     ...steps.map((step, index) => db.prepare('INSERT INTO SuggestedStep(ticketId,"order",text) SELECT id,?,? FROM Ticket WHERE ' + uninitialized).bind(index + 1, step, code, owner)),
     db.prepare("INSERT INTO TicketEvent(ticketId,type,description,createdAt,details) SELECT id,'created','Ticket creado.',?,? FROM Ticket WHERE " + uninitialized)
       .bind(now, creationDecision, code, owner),
@@ -205,17 +221,17 @@ function dashboard(rows) {
   };
 }
 
-async function route(request, env, url, owner, isAnalysis, model) {
+async function route(request, env, url, owner, isAnalysis) {
   const db = env.DB;
   const method = request.method;
   const path = url.pathname.replace(/\/$/, '');
   if (isAnalysis) {
     const input = await parse(request, analyzeTicketSchema);
     if (!input) return error('Datos inválidos.', 400);
-    return recordAnalysis(db, env, owner, input, model);
+    return recordAnalysis(db, env, owner, input);
   }
   if (path === '/api/ai/status' && method === 'GET') return json({
-    provider: env.GEMINI_API_KEY ? 'gemini' : 'demo', model, demoMode: !env.GEMINI_API_KEY, verifiedAnalysis: true, syntheticOnly: true,
+    provider: env.AI ? 'workers-ai' : 'demo', model: env.AI ? MODEL_NAME : null, demoMode: !env.AI, verifiedAnalysis: true,
   });
   if (path === '/api/dashboard' && method === 'GET') return json({ data: dashboard(await tickets(db, owner)) });
   if (path === '/api/tickets' && method === 'GET') {
@@ -273,7 +289,6 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/$/, '');
-    const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
     try {
       if (path === '/api/health' && request.method === 'GET') {
@@ -291,7 +306,7 @@ export default {
         WHERE id=? AND expiresAt>? AND requests<250 AND mutations+?<=80 AND analyses+?<=10 RETURNING id`,
       Number(mutation), Number(analysis), owner, timestamp(), Number(mutation), Number(analysis));
       if (!slot) return error('Límite de este espacio de prueba alcanzado.', 429);
-      return await route(request, env, url, owner, analysis, model);
+      return await route(request, env, url, owner, analysis);
     } catch {
       return error('El servicio no está disponible.', 503);
     }

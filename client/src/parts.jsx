@@ -38,7 +38,8 @@ export function Choice({ legend, name, value, options, onChange, disabled, label
   );
 }
 
-export const originLabel = analysis => analysis.provider === "gemini"
+export const fromModel = analysis => Boolean(analysis?.provider) && analysis.provider !== "demo";
+export const originLabel = analysis => fromModel(analysis)
   ? `${t("Lo escribió un modelo de IA")}${analysis.model ? ` (${analysis.model})` : ""}`
   : analysis.provider === "demo" ? t("Lo escribieron reglas fijas, sin IA") : t("Origen no informado");
 

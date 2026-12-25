@@ -1,3 +1,4 @@
+import { Evaluation } from "./Evaluation.jsx";
 import { t } from "./i18n.js";
 import { isDone, priorities, translate } from "./lib.js";
 import { Priority } from "./parts.jsx";
@@ -78,22 +79,23 @@ export function HowItWorks({ aiStatus }) {
       <section>
         <h2>{t("De dónde salen las sugerencias")}</h2>
         <dl className="totals">
-          <div><dt>{t("Ahora responde")}</dt><dd>{!known ? t("Sin datos") : aiStatus.demoMode ? t("Reglas fijas") : "Gemini"}</dd></div>
+          <div><dt>{t("Ahora responde")}</dt><dd>{!known ? t("Sin datos") : aiStatus.demoMode ? t("Reglas fijas") : aiStatus.provider === "workers-ai" ? "Workers AI" : "Gemini"}</dd></div>
           <div><dt>{t("Modelo de IA")}</dt><dd>{aiStatus?.demoMode === false ? aiStatus.model ?? t("Sin datos") : t("Ninguno")}</dd></div>
         </dl>
         <p>{t(!known ? "Todavía no pudimos consultar el estado del análisis."
           : aiStatus.demoMode ? "Son listas de palabras escritas a mano. «Caído» sube la prioridad a crítica y «bloqueado» a alta. No interpretan contexto, así que se equivocan con frases ambiguas."
-            : aiStatus.syntheticOnly ? "El modelo lee solo los ejemplos preparados. Los casos que escribas y las fallas del modelo se resuelven con reglas fijas, y cada nota lo aclara."
+            : aiStatus.provider === "workers-ai" ? "Gemma 4 lee el título, la descripción y el área, y propone categoría, impacto y urgencia. La prioridad la calcula el servidor. Si el modelo falla o se agota el cupo gratuito del día, responden reglas fijas y la nota lo aclara."
               : "Cada análisis intenta usar Gemini desde el servidor. Si falla, responden las reglas y la nota lo aclara.")}</p>
         <p>{t("Las palabras marcadas siempre están en el ticket. Si un modelo cita algo que no aparece en el texto, la cita se descarta.")}</p>
       </section>
+      <Evaluation />
       <section>
         <h2>{t("Quién decide")}</h2>
         <p>{t("Una persona acepta o corrige cada sugerencia. La prioridad se calcula con el impacto y la urgencia que esa persona confirma, y el historial guarda los valores anteriores y el motivo.")}</p>
       </section>
       <section>
         <h2>{t("Qué pasa con tus datos")}</h2>
-        <p>{t("Tienes un espacio propio con ocho tickets ficticios. Nadie más lo ve y vence en una hora. No cargues datos reales: la clave del modelo, cuando existe, queda solo en el servidor.")}</p>
+        <p>{t("Tienes un espacio propio con ocho tickets ficticios. Nadie más lo ve y vence en una hora. No cargues datos reales.")}</p>
       </section>
     </div>
   );

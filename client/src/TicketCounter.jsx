@@ -3,7 +3,7 @@ import { calculatePriority } from "../../server/src/utils/calculatePriority.js";
 import { getLang, t } from "./i18n.js";
 import { eventText, formatDate, isDone, levels, requestJson, send, shortCode, statuses, translate, translateImpact } from "./lib.js";
 import { reveal } from "./motion.js";
-import { AnalysisDetails, Choice, Marked, PencilNote, Priority, Row, Stamp } from "./parts.jsx";
+import { AnalysisDetails, Choice, Marked, PencilNote, Priority, Row, Stamp, fromModel } from "./parts.jsx";
 
 const REVIEWED = "Sugerencia revisada: coincide con el triaje actual.";
 
@@ -99,7 +99,7 @@ export function TicketCounter({ id, takeFocus, onClose, onChanged }) {
         reveal(".stamp");
       })
     : review({ impact: proposal.impact, urgency: proposal.urgency },
-        `Sugerencia ${proposal.provider === "gemini" ? "del modelo" : "de las reglas"} aceptada.`);
+        `Sugerencia ${fromModel(proposal) ? "del modelo" : "de las reglas"} aceptada.`);
 
   const reviewed = ticket?.events.some(event => event.type === "priority_reviewed");
   const decided = proposal && (ticket.analysisProposal || reviewed || ticket.notes.some(item => item.content === REVIEWED));

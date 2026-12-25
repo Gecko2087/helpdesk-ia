@@ -28,6 +28,7 @@
   font-family: "Bricolage Grotesque", "Trebuchet MS", sans-serif;
   font-size: 16px;
   line-height: 1.45;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 body { margin: 0; min-height: 100vh; background: var(--steel); }
@@ -96,7 +97,7 @@ input::placeholder, textarea::placeholder { color: #50666c; opacity: 1; }
 .slip-title { font-weight: 650; line-height: 1.18; font-size: 1.05rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; flex-shrink: 0; margin: .15rem 0 .4rem; }
 .slip-meta { font-size: .875rem; line-height: 1.25; color: #2b414b; }
 .tape { margin-top: auto; padding: 3px 0 3px 9px; border-left: 9px solid var(--tape); font-size: .875rem; font-weight: 600; line-height: 1.15; }
-.slip-code { font-size: .8125rem; color: #2b414b; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.slip-code { font-size: .875rem; color: #2b414b; margin-top: 4px; }
 button.slip { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
 button.slip:hover { transform: rotate(-1.6deg); }
 button.slip[aria-pressed="true"] { transform: translateY(14px); }
@@ -119,7 +120,6 @@ button.slip:focus-visible { outline: 4px solid var(--ink); outline-offset: -7px;
 
 .spindle { position: relative; align-self: start; }
 .spindle h2 { font-size: 1.25rem; font-stretch: 80%; margin-bottom: 34px; }
-.spindle h2 span { color: var(--soft); }
 .spindle ul { position: relative; z-index: 1; }
 .spindle li { position: relative; margin-bottom: 4px; }
 .spiked { position: relative; display: block; width: 100%; min-height: 56px; padding: 8px 12px 8px 40px; text-align: left; line-height: 1.2; font-weight: 600; font-size: .95rem; }
@@ -137,7 +137,7 @@ button.slip:focus-visible { outline: 4px solid var(--ink); outline-offset: -7px;
 @keyframes lay { from { transform: translateY(-46px) rotate(-2deg); opacity: 0; } }
 .docket { position: relative; padding: 1.1rem 1.4rem 1.6rem; box-shadow: 4px 6px 0 #0c1a2238; }
 .docket header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.docket .priority { font-size: 1.9rem; margin-right: .5rem; }
+.docket header .priority { display: block; font-size: 1.9rem; line-height: 1.1; }
 .docket header { white-space: nowrap; }
 .docket h2 { line-height: 1.28; font-size: 1.55rem; margin: .5rem 0 .6rem; overflow-wrap: anywhere; }
 .docket-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.05rem; }
@@ -216,7 +216,7 @@ main:has(.summary) { overflow: clip; }
 .receipt h2 { margin: 1.6rem 0 .6rem; }
 .totals { margin-top: 1rem; }
 .totals div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; border-bottom: 2px dotted var(--ink); padding: .35rem 0; }
-.totals dd { font-size: 1.5rem; font-weight: 750; font-stretch: 80%; }
+.totals dd, .by-category b { font-size: 1.15rem; font-weight: 700; }
 .by-category li { display: grid; grid-template-columns: 1fr auto; padding: .3rem 0; }
 .by-category i { grid-column: 1 / -1; height: 10px; background: var(--tape); transform-origin: 0 50%; transform: scaleX(var(--size)); }
 .summary > div { padding-top: 2rem; }
@@ -235,9 +235,34 @@ main:has(.summary) { overflow: clip; }
 .how { max-width: 74rem; }
 .how section { display: grid; gap: .7rem; max-width: 42rem; margin-top: 2rem; } .how h2 { font-size: 1.45rem; font-stretch: 80%; }
 .how .totals { margin: 0; }
+.how .evaluation { max-width: 62rem; } .evaluation > p { max-width: 42rem; } .evaluation h3 { font-size: 1.15rem; margin-top: 1rem; } .evaluation .button { justify-self: start; }
+.score-scroll { overflow-x: auto; }
+.score-table { width: 100%; min-width: 34rem; border-collapse: collapse; background: #fff; }
+.score-table :is(th, td) { padding: .75rem 1rem; text-align: left; border-bottom: 2px dotted var(--ink); font-weight: 500; }
+.score-table thead th { font-weight: 700; } .score-table td span { font-size: 1.25rem; font-weight: 700; font-stretch: 80%; white-space: nowrap; }
+.score-table i { display: block; height: 8px; margin-top: .35rem; background: linear-gradient(var(--pencil), var(--pencil)) no-repeat 0 / calc(var(--size) * 100%) 100% var(--steel); }
+.score-table i[data-bad] { background-image: linear-gradient(var(--hot), var(--hot)); }
+.eval-cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 12px; align-items: start; }
+.eval-cases .spiked { padding: 12px 14px; font-weight: 500; box-shadow: 2px 3px 0 #0c1a2240; } .eval-cases p { margin-top: .5rem; line-height: 1.35; }
 .opening { background: var(--wall); }
 .opening .board { min-height: 100vh; padding-top: 3rem; }
 .opening .slip { gap: .8rem; }
+
+/* The shift starts: the shutter stays down while the session loads, then rolls up. */
+.shutter { position: fixed; inset: 0; z-index: 40; overflow: hidden; }
+.shutter-curtain { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; border-bottom: 22px solid var(--ink); color: var(--ink);
+  background: repeating-linear-gradient(var(--steel-light) 0 4px, var(--steel) 4px 30px, var(--steel-dark) 30px 35px, var(--steel-edge) 35px 38px); }
+.shutter-curtain::after { content: ""; position: absolute; bottom: -8px; left: calc(50% - 60px); width: 120px; height: 12px; border-radius: 6px; background: var(--hot); }
+.shutter strong { font-size: clamp(3.6rem, 15vw, 11rem); font-weight: 800; font-stretch: 75%; line-height: .9; letter-spacing: -.03em; filter: url(#rough); }
+.shutter p { margin-top: 1rem; padding: .2rem .8rem; background: var(--ink); color: #fff; font-weight: 600; }
+.shutter.is-loading .shutter-curtain { animation: rattle .5s steps(3) infinite; }
+.shutter.is-open { pointer-events: none; }
+.shutter.is-open .shutter-curtain { animation: roll-up 1.15s cubic-bezier(.6, 0, .25, 1) forwards; }
+@keyframes rattle { 50% { transform: translateY(2px); } }
+@keyframes roll-up { 0% { transform: none; } 14% { transform: translateY(14px); } 100% { transform: translateY(-103%); } }
+.is-arriving .slot .slip { animation: feed .75s steps(9) backwards, settle 1.1s ease-in-out; animation-delay: calc(.75s + var(--i) * .16s), calc(1.5s + var(--i) * .16s); }
+.is-arriving .slot .clip { animation: clip .22s calc(1.45s + var(--i) * .16s) cubic-bezier(.6, 0, 1, .6) backwards; }
+.is-arriving .ticket { animation-delay: 1.9s; animation-fill-mode: backwards; }
 
 @media (max-width: 1180px) {
   .ticket { grid-template-columns: minmax(0, 1fr); }
@@ -269,4 +294,5 @@ main:has(.summary) { overflow: clip; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .shutter { display: none; }
 }

@@ -252,7 +252,7 @@ export function normalizeAiAnalysis(analysis = {}, defaults = {}) {
     : ["Confirmar informacion del ticket.", "Verificar el alcance del problema.", "Registrar acciones realizadas."];
 
   return {
-    provider: ["gemini", "demo"].includes(analysis.provider) ? analysis.provider : getAiStatus().provider,
+    provider: ["gemini", "workers-ai", "demo"].includes(analysis.provider) ? analysis.provider : getAiStatus().provider,
     category: allowedCategories.includes(analysis.category) ? analysis.category : "Otro",
     priority,
     impact,
@@ -316,7 +316,7 @@ function findWords(original, plain, words) {
 // A model may paraphrase or invent: only fragments that are literally in the ticket are kept as evidence.
 function normalizeEvidence(analysis, ticket) {
   if (!Array.isArray(analysis.evidence)) return [];
-  if (analysis.provider !== "gemini") return analysis.evidence;
+  if (analysis.provider === "demo") return analysis.evidence;
   const source = plainText(`${ticket.title ?? ""}\n${ticket.description ?? ""}`);
   return analysis.evidence
     .filter(item => typeof item === "string" && item.trim().length > 2 && source.includes(plainText(item.trim())))

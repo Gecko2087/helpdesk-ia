@@ -90,7 +90,7 @@ export function NewTicket({ aiStatus, onSaved }) {
         <p className="wide small">
           {!known ? t("No sabemos si el análisis está disponible. Recarga la página antes de seguir.")
             : aiStatus.demoMode ? t("Hoy la sugerencia sale de reglas fijas. Nada de lo que escribas se envía a un modelo de IA.")
-              : aiStatus.syntheticOnly ? t("Un modelo de IA lee solo los ejemplos preparados. Lo que escribas pasa por reglas fijas.")
+              : aiStatus.provider === "workers-ai" ? t("El título, la descripción y el área los lee un modelo de IA en Cloudflare, que no los usa para entrenar. Usa solo datos ficticios.")
                 : <>{t("El título, la descripción y el área se envían a Google Gemini. Usa solo datos ficticios.")} <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noreferrer">{t("Condiciones de Google")}</a></>}
         </p>
         <div className="wide actions">

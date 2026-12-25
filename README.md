@@ -7,8 +7,10 @@ Demo de mesa de ayuda con React, Express, Prisma y análisis asistido. Cada visi
 ## Qué muestra
 
 - Tickets, categorías, estados, prioridades y métricas de una mesa de ayuda.
-- Análisis de ejemplo por reglas cuando no hay una clave Gemini configurada.
-- Integración opcional con Gemini desde el servidor. La interfaz indica el proveedor de cada resultado y avisa antes de enviar un caso a Google.
+- Triaje con IA en la demo de Cloudflare: Gemma 4 26B en Workers AI propone categoría, impacto y urgencia con respuesta estructurada. El servidor valida los campos, descarta citas que no estén en el ticket y calcula la prioridad.
+- Evaluación reproducible con 60 tickets ficticios etiquetados: `node evaluation/run.mjs`. Gemma acertó 58 categorías y 53 prioridades. Las reglas fijas, 35 y 12, partiendo de impacto y urgencia medios. Los desacuerdos se ven en la demo, en «Cómo funciona».
+- Reglas fijas como respaldo cuando el modelo falla o se agota el cupo diario, con aviso en el ticket.
+- La versión con Express y PostgreSQL conserva una integración opcional con Gemini. La interfaz indica el proveedor de cada resultado y avisa antes de enviar un caso a Google.
 - Sesiones aisladas mediante cookie HttpOnly. Los datos ficticios y los límites de uso se guardan en la base de datos.
 
 ## Desarrollo local

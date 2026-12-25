@@ -48,3 +48,40 @@ test('rechaza otro origen, sesiones vencidas y el cupo diario agotado', async ()
   await env.DB.prepare('UPDATE DemoBudget SET sessions=400').run();
   assert.equal((await call('/api/demo/session', { method: 'POST' })).status, 429);
 });
+
+const ticket = { title: 'No puedo ingresar al CRM', description: 'El sistema indica usuario bloqueado y no puedo trabajar.', requesterName: 'Demo', requesterArea: 'Ventas', sourceChannel: 'email', impact: 'medium', urgency: 'medium' };
+const answer = { evidence: ['usuario bloqueado', 'frase inventada'], category: 'Accesos y usuarios', impact: 'medium', urgency: 'high', summary: 'Cuenta bloqueada.', possibleCause: 'Falta confirmar.', responsibleArea: 'Mesa de ayuda', suggestedSteps: ['Verificar'], suggestedReply: 'Hola.', missingInfo: [] };
+const withModel = content => {
+  const context = setup();
+  context.env.AI = { calls: [], async run(...args) { this.calls.push(args); return { choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) } }] }; } };
+  return context;
+};
+const analyze = async ({ call, enter }) => (await (await call('/api/tickets/analyze', { method: 'POST', cookie: await enter(), body: ticket })).json()).data;
+
+test('el modelo propone, el servidor calcula la prioridad y descarta citas inventadas', async () => {
+  const data = await analyze(withModel({ ...answer, priority: 'low' }));
+  assert.equal(data.provider, 'workers-ai');
+  assert.equal(data.priority, 'high');
+  assert.deepEqual(data.evidence.map(item => item.text), ['usuario bloqueado']);
+});
+test('una respuesta inválida del modelo deja paso a las reglas y lo avisa', async () => {
+  for (const content of ['OK', { ...answer, category: 'Inventada' }, { ...answer, urgency: 'critical' }]) {
+    const data = await analyze(withModel(content));
+    assert.equal(data.provider, 'demo');
+    assert.match(data.warning, /Respondieron las reglas/);
+  }
+});
+test('con el cupo diario agotado no se llama al modelo', async () => {
+  const context = withModel(answer);
+  await context.env.DB.prepare('INSERT INTO DemoBudget(id,analyses) VALUES (?,200)').bind(new Date().toISOString().slice(0, 10)).run();
+  assert.equal((await analyze(context)).provider, 'demo');
+  assert.equal(context.env.AI.calls.length, 0);
+});
+test('el ticket viaja como dato, separado de las instrucciones', async () => {
+  const context = withModel(answer);
+  await analyze(context);
+  const [, { messages }] = context.env.AI.calls[0];
+  assert.deepEqual(messages.map(message => message.role), ['system', 'user']);
+  assert.equal(messages[0].content.includes(ticket.title), false);
+  assert.equal(JSON.parse(messages[1].content).titulo, ticket.title);
+});

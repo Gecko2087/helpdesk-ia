@@ -16,5 +16,7 @@
     "database_id": "98fa33b4-1da1-441e-b54e-375e1496e86c",
     "migrations_dir": "./migrations"
   }],
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": true },
   "triggers": { "crons": ["23 * * * *"] }
 }
